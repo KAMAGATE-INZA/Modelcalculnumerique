@@ -1,0 +1,151 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+# --- 1. Méthode d'Interpolation de Lagrange ---
+
+def lagrange_basis_polynomial(x_eval, x_points, i):
+    """
+    Calcule le i-ème polynôme de base de Lagrange Li(x_eval).
+    """
+    term = 1.0
+    for j in range(len(x_points)):
+        if j != i:
+            term *= (x_eval - x_points[j]) / (x_points[i] - x_points[j])
+    return term
+
+def lagrange_interpolation(x_eval, x_points, y_points):
+    """
+    Calcule la valeur du polynôme interpolateur de Lagrange P(x_eval).
+    """
+    P_x_val = 0.0
+    for i in range(len(x_points)):
+        P_x_val += y_points[i] * lagrange_basis_polynomial(x_eval, x_points, i)
+    return P_x_val
+
+# --- 2. Méthode d'Interpolation par Spline Quadratique ---
+
+def calculate_quadratic_spline_coeffs(x_points, y_points):
+    """
+    Calcule les coefficients a_i, b_i, c_i pour chaque polynôme quadratique s_i(x).
+    """
+    n = len(x_points) - 1
+    
+    a_coeffs = [0.0] * n
+    b_coeffs = [0.0] * n
+    c_coeffs = [0.0] * n
+    
+    for i in range(n):
+        c_coeffs[i] = y_points[i]
+        
+    b_coeffs[0] = 0.0 
+    
+    for i in range(n - 1):
+        h_i = x_points[i+1] - x_points[i]
+        b_coeffs[i+1] = 2 * (y_points[i+1] - y_points[i]) / h_i - b_coeffs[i]
+        
+    for i in range(n - 1):
+        h_i = x_points[i+1] - x_points[i]
+        a_coeffs[i] = (b_coeffs[i+1] - b_coeffs[i]) / (2 * h_i)
+        
+    h_n_minus_1 = x_points[n] - x_points[n-1]
+    a_coeffs[n-1] = (y_points[n] - c_coeffs[n-1] - b_coeffs[n-1] * h_n_minus_1) / (h_n_minus_1**2)
+    
+    return a_coeffs, b_coeffs, c_coeffs
+
+def evaluate_quadratic_spline(x_eval, x_points, a_coeffs, b_coeffs, c_coeffs):
+    """
+    Évalue la spline quadratique S(x_eval) pour un point donné.
+    """
+    n = len(x_points) - 1
+    
+    if not (x_points[0] <= x_eval <= x_points[n]):
+        # print(f"Attention: x_eval ({x_eval}) est en dehors de l'intervalle [{x_points[0]}, {x_points[n]}].")
+        return np.nan # Retourne NaN pour les points hors intervalle pour ne pas les tracer
+        
+    idx = np.searchsorted(x_points, x_eval, side='right') - 1
+    idx = max(0, min(idx, n-1))
+    
+    dx = x_eval - x_points[idx]
+    return a_coeffs[idx] * dx**2 + b_coeffs[idx] * dx + c_coeffs[idx]
+
+# --- PARTIE TEST ET VISUALISATION AMÉLIORÉE ---
+
+if __name__ == "__main__":
+    # --- Définir la fonction à interpoler ---
+    def original_function(x):
+        return np.sin(x) + np.cos(x/2) # Exemple: une fonction sinus/cosinus
+        # return np.exp(-x/2) * np.sin(2*np.pi*x) # Un autre exemple plus "ondulé"
+        # return x**3 - 6*x**2 + 11*x - 6 # Exemple de polynôme de degré 3
+        # return 1 / (1 + 25 * x**2) # Fonction de Runge, connue pour les problèmes de Lagrange
+
+    # Points de données pour l'interpolation (choisis dans la plage souhaitée)
+    num_points = 5
+    x_data = np.linspace(0.0, 4.0, num_points) # 5 points entre 0 et 4
+    y_data = original_function(x_data)
+    
+    # Générer des points pour le tracé pour une meilleure visualisation de la courbe
+    x_plot = np.linspace(x_data.min(), x_data.max(), 200) # Plus de points pour une courbe lisse
+    y_original = original_function(x_plot)
+    
+    # --- Lagrange ---
+    y_lagrange = [lagrange_interpolation(x, x_data, y_data) for x in x_plot]
+    
+    # --- Spline Quadratique ---
+    a_spline, b_spline, c_spline = calculate_quadratic_spline_coeffs(x_data, y_data)
+    y_spline = [evaluate_quadratic_spline(x, x_data, a_spline, b_spline, c_spline) for x in x_plot]
+    
+    # --- Calcul des erreurs ---
+    error_lagrange = np.abs(np.array(y_original) - np.array(y_lagrange))
+    error_spline = np.abs(np.array(y_original) - np.array(y_spline))
+    
+    # --- Visualisation des fonctions et interpolations ---
+    plt.figure(figsize=(12, 6))
+    
+    plt.plot(x_plot, y_original, label='Fonction Originale', color='blue')
+    plt.plot(x_data, y_data, 'o', label='Points de données', color='red', markersize=6)
+    plt.plot(x_plot, y_lagrange, label='Interpolation de Lagrange', linestyle='--', color='green')
+    plt.plot(x_plot, y_spline, label='Spline Quadratique (S\'(x0)=0)', linestyle='-', color='purple')
+    
+    plt.title('Comparaison de la Fonction Originale et des Interpolations')
+    plt.xlabel('x')
+    plt.ylabel('f(x)')
+    plt.legend()
+    plt.grid(True)
+    plt.tight_layout()
+    plt.show()
+    
+    # --- Visualisation des courbes d'erreur ---
+    plt.figure(figsize=(12, 6))
+    
+    plt.plot(x_plot, error_lagrange, label='Erreur Absolue Lagrange', linestyle='--', color='green')
+    plt.plot(x_plot, error_spline, label='Erreur Absolue Spline Quadratique', linestyle='-', color='purple')
+    
+    plt.title('Courbes d\'Erreur Absolue des Méthodes d\'Interpolation')
+    plt.xlabel('x')
+    plt.ylabel('|Erreur|')
+    plt.legend()
+    plt.grid(True)
+    plt.yscale('log') # Utilisation d'une échelle logarithmique pour mieux visualiser les petites erreurs
+    plt.tight_layout()
+    plt.show()
+
+    # Affichage des coefficients de la spline pour vérification
+    print("\n--- Coefficients de la Spline Quadratique ---")
+    print("Intervalle | a_i      | b_i      | c_i")
+    print("------------------------------------------")
+    for i in range(len(a_spline)):
+        print(f"[{x_data[i]:.1f}, {x_data[i+1]:.1f}] | {a_spline[i]:<8.4f} | {b_spline[i]:<8.4f} | {c_coeffs[i]:<8.4f}")
+
+    # Exemple d'évaluation d'un point spécifique
+    test_x = 2.5
+    print(f"\n--- Évaluation à x = {test_x} ---")
+    print(f"Fonction Originale f({test_x}) = {original_function(test_x):.4f}")
+    print(f"Lagrange P({test_x}) = {lagrange_interpolation(test_x, x_data, y_data):.4f}")
+    print(f"Spline S({test_x}) = {evaluate_quadratic_spline(test_x, x_data, a_spline, b_spline, c_spline):.4f}")
+
+    # Affichage des erreurs pour un point spécifique
+    orig_val = original_function(test_x)
+    lagr_val = lagrange_interpolation(test_x, x_data, y_data)
+    spline_val = evaluate_quadratic_spline(test_x, x_data, a_spline, b_spline, c_spline)
+    print(f"Erreur Lagrange à {test_x} = {abs(orig_val - lagr_val):.4e}")
+    print(f"Erreur Spline à {test_x} = {abs(orig_val - spline_val):.4e}")
