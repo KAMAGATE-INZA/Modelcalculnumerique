@@ -6,66 +6,71 @@ import matplotlib.pyplot as plt
 def lagrange_basis_polynomial(x_eval, x_points, i):
     """
     Calcule le i-ème polynôme de base de Lagrange Li(x_eval).
-
-    Un polynôme de base Li(x) a la propriété Li(xi) = 1 et Li(xj) = 0 pour j != i.
-    La formule est : Li(x) = Prod_{j=0, j!=i}^{n} (x - xj) / (xi - xj)
-
-    Args:
-        x_eval (float): Le point où le polynôme de base doit être évalué.
-        x_points (list ou np.array): Liste des abscisses (x_0, x_1, ..., x_n).
-        i (int): L'indice du polynôme de base Li à calculer.
-
-    Returns:
-        float: La valeur de Li(x_eval).
     """
-    term = 1.0  # Initialisation du produit
-    
-    # Parcourir tous les points xj pour construire le produit
+    term = 1.0
     for j in range(len(x_points)):
-        if j != i:  # Exclure le cas où j == i
+        if j != i:
             term *= (x_eval - x_points[j]) / (x_points[i] - x_points[j])
-            
     return term
 
 def lagrange_interpolation(x_eval, x_points, y_points):
     """
     Calcule la valeur du polynôme interpolateur de Lagrange P(x_eval).
-
-    Le polynôme de Lagrange P(x) est défini comme la somme pondérée des polynômes
-    de base de Lagrange Li(x) par les valeurs f(xi) = yi :
-    P(x) = Sum_{i=0}^{n} f(xi) * Li(x)
-
-    Args:
-        x_eval (float): Le point où le polynôme interpolateur doit être évalué.
-        x_points (list ou np.array): Liste des abscisses (x_0, x_1, ..., x_n).
-        y_points (list ou np.array): Liste des ordonnées (y_0, y_1, ..., y_n)
-                                      correspondant aux valeurs de la fonction f(xi).
-
-    Returns:
-        float: La valeur de P(x_eval).
     """
-    P_x_val = 0.0  # Initialisation de la somme
-    
-    # Parcourir tous les indices 'i' pour construire la somme pondérée
+    P_x_val = 0.0
     for i in range(len(x_points)):
         P_x_val += y_points[i] * lagrange_basis_polynomial(x_eval, x_points, i)
         
     return P_x_val
 
+# --- Nouvelle Fonction de Référence ---
+def original_function(x):
+    """
+    Fonction originale que nous cherchons à interpoler.
+    Vous pouvez la modifier pour tester différentes fonctions.
+    """
+    return np.sin(x) + 0.5 * x
+
 if __name__ == "__main__":
     print("--- Démonstration de l'Interpolation de Lagrange ---")
 
     # Points de données pour l'interpolation
-    x_data = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
-    y_data = np.array([1.0, 0.5, 2.0, 1.5, 3.0])
+    # Nous allons générer ces points à partir de la fonction originale.
+    x_data = np.array([0.0, 1.5, 3.0, 4.5, 6.0]) # Points d'interpolation
+    y_data = original_function(x_data)          # y_i = f(x_i)
     
-    # Générer des points plus rapprochés pour le tracé de la courbe.
+    # Générer des points plus rapprochés pour le tracé de toutes les courbes.
     x_plot = np.linspace(x_data.min(), x_data.max(), 100)
     
-    # Calculer les valeurs de l'interpolation de Lagrange pour tous les points de tracé.
+    # Calculer les valeurs de la fonction originale pour le tracé
+    y_original = original_function(x_plot)
+    
+    # Calculer les valeurs de l'interpolation de Lagrange pour les points de tracé.
     y_lagrange = [lagrange_interpolation(x, x_data, y_data) for x in x_plot]
     
     # --- Visualisation de Lagrange ---
+    plt.figure(figsize=(10, 6))
+    
+    plt.plot(x_plot, y_original, 'k:', label='Fonction Originale $f(x)$') # Tracé de la fonction originale
+    plt.plot(x_data, y_data, 'o', label='Points de données') # Trace les points d'origine
+    plt.plot(x_plot, y_lagrange, label='Interpolation de Lagrange', linestyle='--') # Trace la courbe interpolée
+    
+    plt.title('Interpolation de Lagrange vs Fonction Originale')
+    plt.xlabel('x')
+    plt.ylabel('y')
+    plt.legend()
+    plt.grid(True)
+    plt.show()
+
+    # Exemple d'évaluation d'un point spécifique
+    test_x_lagrange = 2.5
+    lagrange_result = lagrange_interpolation(test_x_lagrange, x_data, y_data)
+    original_result = original_function(test_x_lagrange)
+    
+    print(f"\nÉvaluation à x = {test_x_lagrange}:")
+    print(f"Fonction Originale f({test_x_lagrange}) = {original_result:.4f}")
+    print(f"Lagrange P({test_x_lagrange}) = {lagrange_result:.4f}")
+    print(f"Erreur Absolue = {abs(original_result - lagrange_result):.4e}")    # --- Visualisation de Lagrange ---
     plt.figure(figsize=(8, 5))
     
     plt.plot(x_data, y_data, 'o', label='Points de données')
