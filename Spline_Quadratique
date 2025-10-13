@@ -6,23 +6,6 @@ import matplotlib.pyplot as plt
 def calculate_quadratic_spline_coeffs(x_points, y_points):
     """
     Calcule les coefficients a_i, b_i, c_i pour chaque polynôme quadratique s_i(x).
-    Chaque s_i(x) est défini sur l'intervalle [x_i, x_{i+1}] comme :
-    s_i(x) = a_i * (x - x_i)^2 + b_i * (x - x_i) + c_i
-
-    Conditions utilisées :
-    H1: s_i(x) est un polynôme de degré 2.
-    H2: S(x_i) = f(x_i) = y_i => c_i = y_i.
-    H3: S(x) est continu => s_{i-1}(x_i) = s_i(x_i).
-    H4: S'(x) est continu => s'_{i-1}(x_i) = s'_i(x_i).
-    Condition aux limites: S'(x_0) = 0 (dérivée nulle au premier point).
-
-    Args:
-        x_points (list ou np.array): Liste des abscisses (x_0, x_1, ..., x_n).
-        y_points (list ou np.array): Liste des ordonnées (y_0, y_1, ..., y_n).
-
-    Returns:
-        tuple: Trois listes (a_coeffs, b_coeffs, c_coeffs) contenant les coefficients
-               calculés pour chaque intervalle.
     """
     n = len(x_points) - 1  # Nombre d'intervalles
     
@@ -56,23 +39,12 @@ def calculate_quadratic_spline_coeffs(x_points, y_points):
 def evaluate_quadratic_spline(x_eval, x_points, a_coeffs, b_coeffs, c_coeffs):
     """
     Évalue la spline quadratique S(x_eval) pour un point donné.
-
-    Args:
-        x_eval (float): Le point où la spline doit être évaluée.
-        x_points (list ou np.array): Les abscisses des points de données.
-        a_coeffs (list): Liste des coefficients 'a' calculés.
-        b_coeffs (list): Liste des coefficients 'b' calculés.
-        c_coeffs (list): Liste des coefficients 'c' calculés.
-
-    Returns:
-        float: La valeur de S(x_eval).
-        None: Si x_eval est en dehors de l'intervalle [x_0, x_n].
     """
     n = len(x_points) - 1 # Nombre d'intervalles
     
     if not (x_points[0] <= x_eval <= x_points[n]):
-        print(f"Attention: x_eval ({x_eval}) est en dehors de l'intervalle [{x_points[0]}, {x_points[n]}].")
-        return None
+        # print(f"Attention: x_eval ({x_eval}) est en dehors de l'intervalle [{x_points[0]}, {x_points[n]}].")
+        return None # Retourne None si hors de l'intervalle
         
     idx = np.searchsorted(x_points, x_eval, side='right') - 1
     idx = max(0, min(idx, n-1))
@@ -80,16 +52,27 @@ def evaluate_quadratic_spline(x_eval, x_points, a_coeffs, b_coeffs, c_coeffs):
     dx = x_eval - x_points[idx]
     return a_coeffs[idx] * dx**2 + b_coeffs[idx] * dx + c_coeffs[idx]
 
+# --- Nouvelle Fonction de Référence ---
+def original_function(x):
+    """
+    Fonction originale que nous cherchons à interpoler.
+    Identique à celle utilisée pour Lagrange pour une comparaison équitable.
+    """
+    return np.sin(x) + 0.5 * x
+
 if __name__ == "__main__":
     print("--- Démonstration de l'Interpolation par Spline Quadratique ---")
 
     # Points de données
-    x_data = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
-    y_data = np.array([1.0, 0.5, 2.0, 1.5, 3.0])
+    x_data = np.array([0.0, 1.5, 3.0, 4.5, 6.0])
+    y_data = original_function(x_data)
     
     # Générer des points pour le tracé de la courbe de la spline
     x_plot = np.linspace(x_data.min(), x_data.max(), 100)
     
+    # Calculer les valeurs de la fonction originale pour le tracé
+    y_original = original_function(x_plot)
+
     # Calculer les coefficients de la spline
     a_spline, b_spline, c_spline = calculate_quadratic_spline_coeffs(x_data, y_data)
     
@@ -97,14 +80,15 @@ if __name__ == "__main__":
     y_spline = [evaluate_quadratic_spline(x, x_data, a_spline, b_spline, c_spline) for x in x_plot]
     
     # --- Visualisation de la Spline Quadratique ---
-    plt.figure(figsize=(8, 5))
+    plt.figure(figsize=(10, 6))
     
+    plt.plot(x_plot, y_original, 'k:', label='Fonction Originale $f(x)$')
     plt.plot(x_data, y_data, 'o', label='Points de données')
     plt.plot(x_plot, y_spline, label='Spline Quadratique (S\'(x0)=0)', linestyle='-')
     
-    plt.title('Interpolation par Spline Quadratique')
+    plt.title('Interpolation par Spline Quadratique vs Fonction Originale')
     plt.xlabel('x')
-    plt.ylabel('f(x)')
+    plt.ylabel('y')
     plt.legend()
     plt.grid(True)
     plt.show()
@@ -114,10 +98,14 @@ if __name__ == "__main__":
     print("Intervalle | a_i      | b_i      | c_i")
     print("------------------------------------------")
     for i in range(len(a_spline)):
-        print(f"[{x_data[i]:.1f}, {x_data[i+1]:.1f}] | {a_spline[i]:<8.4f} | {b_spline[i]:<8.4f} | {c_spline[i]:<8.4f}")
+        print(f"[{x_data[i]:.1f}, {x_data[i+1]:.1f}] | {a_spline[i]:<8.4f} | {b_spline[i]:<8.4f} | {c_coeffs[i]:<8.4f}")
 
     # Exemple d'évaluation d'un point spécifique pour la spline
     test_x_spline = 2.5
     spline_result = evaluate_quadratic_spline(test_x_spline, x_data, a_spline, b_spline, c_spline)
+    original_result = original_function(test_x_spline)
+
     print(f"\nÉvaluation à x = {test_x_spline}:")
-    print(f"S({test_x_spline}) = {spline_result:.4f}")
+    print(f"Fonction Originale f({test_x_spline}) = {original_result:.4f}")
+    print(f"Spline S({test_x_spline}) = {spline_result:.4f}")
+    print(f"Erreur Absolue = {abs(original_result - spline_result):.4e}")
