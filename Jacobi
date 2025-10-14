@@ -1,0 +1,102 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+def jacobi_method(A, b, x0, epsilon, MAXITER):
+    """
+    Résout le système d'équations linéaires Ax = b en utilisant la méthode de Jacobi.
+
+    Args:
+        A (np.array): La matrice des coefficients (doit être carrée).
+        b (np.array): Le vecteur du second membre.
+        x0 (np.array): Le vecteur initial pour l'itération.
+        epsilon (float): La tolérance pour le critère d'arrêt (norme du résidu).
+        MAXITER (int): Le nombre maximal d'itérations.
+
+    Returns:
+        np.array: Le vecteur solution approché x.
+        int: Le nombre d'itérations effectuées.
+        list: L'historique des normes du résidu.
+    """
+    n = A.shape[0]  # Dimension du système
+    x_new = np.copy(x0) # Initialisation de x_new
+    x_old = np.copy(x0) # x_old pour stocker les valeurs de l'itération précédente
+    
+    nb_iterations = 0
+    residu_norm_history = [] # Pour suivre la convergence
+
+    # Vérification des conditions initiales
+    if np.any(np.diag(A) == 0):
+        raise ValueError("Les éléments diagonaux de la matrice A ne doivent pas être nuls pour la méthode de Jacobi.")
+
+    print(f"\n--- Méthode de Jacobi ---")
+    print(f"Système A:\n{A}")
+    print(f"Vecteur b: {b}")
+    print(f"Vecteur initial x0: {x0}")
+    
+    while nb_iterations < MAXITER:
+        # Calcul du résidu et de sa norme
+        # Utilisez x_new car c'est la meilleure estimation actuelle de la solution
+        residu = np.dot(A, x_new) - b
+        norm_residu = np.linalg.norm(residu)
+        residu_norm_history.append(norm_residu)
+        
+        # Critère d'arrêt
+        if norm_residu < epsilon:
+            print(f"Convergence atteinte en {nb_iterations} itérations (norme du résidu: {norm_residu:.2e})")
+            break
+        
+        # Sauvegarder x_new dans x_old pour la prochaine itération
+        x_old = np.copy(x_new) 
+        
+        # Calcul des nouvelles composantes de x_new en utilisant x_old
+        for i in range(n):
+            sum_non_diag = 0.0
+            for j in range(n):
+                if i != j:
+                    sum_non_diag += A[i, j] * x_old[j]
+            
+            x_new[i] = (b[i] - sum_non_diag) / A[i, i]
+            
+        nb_iterations += 1
+        # print(f"Itération {nb_iterations}: x_new = {x_new}, Norme résidu = {norm_residu:.2e}")
+        
+    else: # Ce bloc s'exécute si la boucle while se termine à cause de MAXITER
+        print(f"La méthode de Jacobi n'a pas convergé après {MAXITER} itérations (norme du résidu finale: {norm_residu:.2e})")
+            
+    return x_new, nb_iterations, residu_norm_history
+
+# --- PARTIE TEST ET EXEMPLE D'UTILISATION POUR JACOBI ---
+if __name__ == "__main__":
+    # Définition du système linéaire Ax = b
+    A = np.array([[10., -1., 2., 0.],
+                  [-1., 11., -1., 3.],
+                  [2., -1., 10., -1.],
+                  [0., 3., -1., 8.]])
+    b = np.array([6., 25., -11., 15.])
+    x0 = np.zeros(4) # Vecteur initial (souvent un vecteur nul)
+    
+    epsilon = 1e-6 # Tolérance pour la convergence
+    MAXITER = 100  # Nombre maximal d'itérations
+    
+    # Exécution de la méthode de Jacobi
+    x_solution, num_iter, residu_history = jacobi_method(A, b, x0, epsilon, MAXITER)
+    
+    print(f"\n--- Résultats de la Méthode de Jacobi ---")
+    print(f"Solution approchée x: {x_solution}")
+    print(f"Nombre d'itérations: {num_iter}")
+    
+    # Vérification avec la solution exacte (utilisant la résolution directe de NumPy)
+    x_exact = np.linalg.solve(A, b)
+    print(f"Solution exacte (np.linalg.solve): {x_exact}")
+    print(f"Différence |x_approché - x_exact|: {np.linalg.norm(x_solution - x_exact):.2e}")
+
+    # --- Visualisation de la convergence ---
+    plt.figure(figsize=(10, 6))
+    plt.semilogy(range(len(residu_history)), residu_history, '-o', label='Norme du résidu (Jacobi)')
+    
+    plt.xlabel('Nombre d\'itérations')
+    plt.ylabel('Norme du résidu (échelle logarithmique)')
+    plt.title('Convergence de la Méthode de Jacobi')
+    plt.legend()
+    plt.grid(True)
+    plt.show()
