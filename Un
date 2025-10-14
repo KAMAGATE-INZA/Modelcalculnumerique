@@ -1,0 +1,121 @@
+import numpy as np
+import matplotlib.pyplot as plt
+
+def sor_method(A, b, x0, omega, epsilon, MAXITER):
+    """
+    Résout le système d'équations linéaires Ax = b en utilisant la méthode de Relaxation (SOR).
+
+    Args:
+        A (np.array): La matrice des coefficients (doit être carrée).
+        b (np.array): Le vecteur du second membre.
+        x0 (np.array): Le vecteur initial pour l'itération.
+        omega (float): Le facteur de relaxation (doit être entre 0 et 2).
+        epsilon (float): La tolérance pour le critère d'arrêt (norme du résidu).
+        MAXITER (int): Le nombre maximal d'itérations.
+
+    Returns:
+        np.array: Le vecteur solution approché x.
+        int: Le nombre d'itérations effectuées.
+        list: L'historique des normes du résidu.
+    """
+    n = A.shape[0]
+    x_new = np.copy(x0) # x_new sera mis à jour "in-place"
+    
+    nb_iterations = 0
+    residu_norm_history = []
+
+    # Vérification des conditions initiales
+    if np.any(np.diag(A) == 0):
+        raise ValueError("Les éléments diagonaux de la matrice A ne doivent pas être nuls pour la méthode SOR.")
+    if not (0 < omega < 2):
+        print(f"Attention: Le facteur de relaxation omega ({omega}) n'est pas dans l'intervalle optimal (0, 2).")
+
+    print(f"\n--- Méthode de Relaxation (SOR) (omega={omega}) ---")
+    print(f"Système A:\n{A}")
+    print(f"Vecteur b: {b}")
+    print(f"Vecteur initial x0: {x0}")
+
+    while nb_iterations < MAXITER:
+        # Calcul du résidu et de sa norme
+        residu = np.dot(A, x_new) - b
+        norm_residu = np.linalg.norm(residu)
+        residu_norm_history.append(norm_residu)
+        
+        # Critère d'arrêt
+        if norm_residu < epsilon:
+            print(f"Convergence atteinte en {nb_iterations} itérations (norme du résidu: {norm_residu:.2e})")
+            break
+        
+        # Calcul des nouvelles composantes de x_new
+        for i in range(n):
+            # Calcul de la somme des termes non-diagonaux
+            # pour obtenir la pré-estimation de Gauss-Seidel
+            sum_gauss_seidel = 0.0
+            for j in range(n):
+                if i != j:
+                    # Dans Gauss-Seidel (et donc SOR), x_new[j] est utilisé.
+                    # Si j < i, x_new[j] a déjà été mis à jour dans cette itération.
+                    # Si j > i, x_new[j] est toujours la valeur de l'itération précédente.
+                    sum_gauss_seidel += A[i, j] * x_new[j] 
+            
+            # Étape 1: Calcul de la "correction" de Gauss-Seidel
+            x_gauss_seidel_estimate = (b[i] - sum_gauss_seidel) / A[i, i]
+            
+            # Étape 2: Application du facteur de relaxation
+            x_new[i] = (1 - omega) * x_new[i] + omega * x_gauss_seidel_estimate
+            
+        nb_iterations += 1
+        # print(f"Itération {nb_iterations}: x_new = {x_new}, Norme résidu = {norm_residu:.2e}")
+        
+    else: # Ce bloc s'exécute si la boucle while se termine à cause de MAXITER
+        print(f"La méthode SOR n'a pas convergé après {MAXITER} itérations (norme du résidu finale: {norm_residu:.2e})")
+
+    return x_new, nb_iterations, residu_norm_history
+
+# --- PARTIE TEST ET EXEMPLE D'UTILISATION POUR SOR ---
+if __name__ == "__main__":
+    # Définition du système linéaire Ax = b
+    A = np.array([[10., -1., 2., 0.],
+                  [-1., 11., -1., 3.],
+                  [2., -1., 10., -1.],
+                  [0., 3., -1., 8.]])
+    b = np.array([6., 25., -11., 15.])
+    x0 = np.zeros(4) # Vecteur initial
+    
+    epsilon = 1e-6 # Tolérance pour la convergence
+    MAXITER = 100  # Nombre maximal d'itérations
+    
+    # --- Test avec différents facteurs de relaxation ---
+    # omega = 1.0  # Équivalent à Gauss-Seidel
+    # omega = 0.8  # Sous-relaxation
+    omega_optimal = 1.2 # Un omega 'optimal' trouvé par essai-erreur pour cet exemple
+    # omega_divergent = 2.1 # Pour montrer la divergence si omega est trop grand
+
+    # Exécution de la méthode SOR
+    x_solution_sor, num_iter_sor, residu_history_sor = sor_method(A, b, x0, omega_optimal, epsilon, MAXITER)
+    
+    print(f"\n--- Résultats de la Méthode de Relaxation (SOR) ---")
+    print(f"Facteur de relaxation (omega): {omega_optimal}")
+    print(f"Solution approchée x: {x_solution_sor}")
+    print(f"Nombre d'itérations: {num_iter_sor}")
+    
+    # Vérification avec la solution exacte
+    x_exact = np.linalg.solve(A, b)
+    print(f"Solution exacte (np.linalg.solve): {x_exact}")
+    print(f"Différence |x_approché - x_exact|: {np.linalg.norm(x_solution_sor - x_exact):.2e}")
+
+    # --- Comparaison de la convergence avec Gauss-Seidel ---
+    # Pour voir l'impact de omega, exécutons aussi Gauss-Seidel (omega = 1.0)
+    _, num_iter_gs, residu_history_gs = sor_method(A, b, x0, 1.0, epsilon, MAXITER) # omega = 1.0 est Gauss-Seidel
+
+    # --- Visualisation de la convergence ---
+    plt.figure(figsize=(10, 6))
+    plt.semilogy(range(len(residu_history_sor)), residu_history_sor, '-o', label=f'SOR (omega={omega_optimal})')
+    plt.semilogy(range(len(residu_history_gs)), residu_history_gs, '--x', label='Gauss-Seidel (omega=1.0)')
+    
+    plt.xlabel('Nombre d\'itérations')
+    plt.ylabel('Norme du résidu (échelle logarithmique)')
+    plt.title('Convergence de la Méthode SOR vs Gauss-Seidel')
+    plt.legend()
+    plt.grid(True)
+    plt.show()
