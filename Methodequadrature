@@ -1,1 +1,91 @@
+# Rapport : Méthodes de Quadrature Numérique et Comparaison
 
+## Introduction
+Ce rapport explore et compare différentes méthodes d'intégration numérique : la méthode des rectangles, la méthode des trapèzes, la méthode de Simpson, ainsi que l'intégration d'interpolants basés sur des polynômes (Lagrange) et des splines cubiques. Nous évaluerons leur implémentation en Python, leur expression analytique, leur précision et leur rapidité.
+
+**Fonction Test :** Pour toutes les méthodes, nous utiliserons la fonction $f(x) = e^{-x^2}$ sur l'intervalle $[0, 1]$. La valeur de référence de cette intégrale (calculée avec une haute précision par `scipy.integrate.quad`) est d'environ $0.746824132812427$.
+
+---
+
+## 1. Implémentation des Méthodes de Quadrature Composées
+
+### Code Python
+
+```python
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.interpolate import interp1d, CubicSpline
+from scipy.integrate import quad
+import time
+
+# --- Fonction à intégrer ---
+def f(x):
+    return np.exp(-x**2)
+
+# --- Intervalle d'intégration ---
+a = 0
+b = 1
+
+# --- Valeur de référence ---
+ref_val, _ = quad(f, a, b)
+print(f"Valeur de référence de l'intégrale de f(x) sur [{a}, {b}]: {ref_val:.15f}\n")
+
+# --- 1. Méthode des Rectangles (point milieu) ---
+def rectangle_method(func, a, b, n):
+    h = (b - a) / n
+    integral = 0
+    for i in range(n):
+        midpoint = a + (i + 0.5) * h
+        integral += func(midpoint) * h
+    return integral
+
+# --- 2. Méthode des Trapèzes ---
+def trapezoidal_method(func, a, b, n):
+    h = (b - a) / n
+    integral = (func(a) + func(b)) / 2.0
+    for i in range(1, n):
+        integral += func(a + i * h)
+    integral *= h
+    return integral
+
+# --- 3. Méthode de Simpson ---
+def simpson_method(func, a, b, n):
+    if n % 2 != 0:
+        raise ValueError("Le nombre de sous-intervalles (n) doit être pair pour la méthode de Simpson.")
+    
+    h = (b - a) / n
+    integral = func(a) + func(b)
+    
+    for i in range(1, n, 2): # Somme des termes impairs (multipliés par 4)
+        integral += 4 * func(a + i * h)
+    for i in range(2, n - 1, 2): # Somme des termes pairs (multipliés par 2)
+        integral += 2 * func(a + i * h)
+        
+    integral *= h / 3
+    return integral
+
+# --- Test et Comparaison des méthodes de base ---
+N_INTERVALS = 1000 # Nombre de sous-intervalles
+
+print(f"--- Comparaison des méthodes de base avec N_INTERVALS = {N_INTERVALS} ---")
+
+# Rectangles
+start_time = time.time()
+rect_approx = rectangle_method(f, a, b, N_INTERVALS)
+end_time = time.time()
+print(f"Méthode des Rectangles: {rect_approx:.15f} | Erreur: {abs(rect_approx - ref_val):.15f} | Temps: {(end_time - start_time):.6f}s")
+
+# Trapèzes
+start_time = time.time()
+trap_approx = trapezoidal_method(f, a, b, N_INTERVALS)
+end_time = time.time()
+print(f"Méthode des Trapèzes:  {trap_approx:.15f} | Erreur: {abs(trap_approx - ref_val):.15f} | Temps: {(end_time - start_time):.6f}s")
+
+# Simpson
+start_time = time.time()
+simpson_approx = simpson_method(f, a, b, N_INTERVALS)
+end_time = time.time()
+print(f"Méthode de Simpson:    {simpson_approx:.15f} | Erreur: {abs(simpson_approx - ref_val):.15f} | Temps: {(end_time - start_time):.6f}s")
+
+print("\n--- Analyse de la rapidité (Méthodes de base) ---")
+print("Pour un même nombre d'intervalles (N_INTERVALS), la rapidité est très similaire car le nombre d'opérations est du même ordre de grandeur (linéaire par rapport à N_INTERVALS). Les différences observées sont minimes et généralement dues à des optimisations internes de Python.")
