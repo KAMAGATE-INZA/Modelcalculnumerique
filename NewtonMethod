@@ -1,0 +1,242 @@
+from typing import Callable, Optional, Dict, List, Tuple
+import math
+import numpy as np
+import matplotlib.pyplot as plt
+
+# --- Newton robust function (as provided) ---
+def newton_robuste(
+    f: Callable[[float], float],
+    fprime: Optional[Callable[[float], float]] = None,
+    x0: float = 0.0,
+    max_iter: int = 50,
+    tol_x: float = 1e-10,
+    tol_f: float = 1e-12,
+    eps_deriv: float = 1e-12,
+    backtrack_beta: float = 0.5,
+    backtrack_alpha: float = 1e-4,
+    finite_diff_h: float = 1e-8,
+) -> Dict:
+    def safe_f(x: float) -> float:
+        y = f(x)
+        if not (isinstance(y, float) or isinstance(y, int)) or not math.isfinite(y):
+            raise ValueError(f"f(x) non fini en x={x}: {y}")
+        return float(y)
+
+    def approx_derivative(x: float) -> float:
+        h = finite_diff_h
+        return (safe_f(x + h) - safe_f(x - h)) / (2 * h)
+
+    history: List[Tuple[float, float]] = []
+    x = float(x0)
+    fx = safe_f(x)
+    history.append((x, fx))
+
+    for n in range(1, max_iter + 1):
+        if fprime is not None:
+            try:
+                dfx = float(fprime(x))
+            except Exception:
+                dfx = approx_derivative(x)
+        else:
+            dfx = approx_derivative(x)
+
+        if abs(dfx) < eps_deriv:
+            # fallback sécant-like step
+            h = finite_diff_h
+            denom = safe_f(x + h) - fx
+            if abs(denom) > eps_deriv:
+                dx_try = -fx * h / denom
+            else:
+                return {
+                    'root': x,
+                    'success': False,
+                    'message': f"dérivée trop petite et fallback sécant impossible à it {n}",
+                    'n_iter': n - 1,
+                    'history': history
+                }
+        else:
+            dx_try = -fx / dfx
+
+        lam = 1.0
+        while True:
+            x_new = x + lam * dx_try
+            try:
+                fx_new = safe_f(x_new)
+            except ValueError:
+                lam *= backtrack_beta
+                if lam < 1e-16:
+                    return {
+                        'root': x,
+                        'success': False,
+                        'message': f"backtracking a échoué (f non fini) à it {n}",
+                        'n_iter': n - 1,
+                        'history': history
+                    }
+                continue
+
+            if abs(fx_new) <= abs(fx) + backtrack_alpha * lam * (dfx * dx_try if dfx is not None else 0):
+                break
+            lam *= backtrack_beta
+            if lam < 1e-16:
+                return {
+                    'root': x,
+                    'success': False,
+                    'message': f"backtracking n'a pas trouvé de pas adéquat à it {n}",
+                    'n_iter': n - 1,
+                    'history': history
+                }
+
+        x_old, fx_old = x, fx
+        x, fx = x_new, fx_new
+        history.append((x, fx))
+
+        if abs(x - x_old) <= tol_x:
+            return {
+                'root': x,
+                'success': True,
+                'message': "Converged: small change in x",
+                'n_iter': n,
+                'history': history
+            }
+        if abs(fx) <= tol_f:
+            return {
+                'root': x,
+                'success': True,
+                'message': "Converged: small residual f(x)",
+                'n_iter': n,
+                'history': history
+            }
+
+    return {
+        'root': x,
+        'success': False,
+        'message': "Trop d'itérations",
+        'n_iter': max_iter,
+        'history': history
+    }
+
+# ---------- Plot helpers ----------
+def plot_function_with_points(f, xs, points, title, show_tangent=None):
+    """
+    Plot function f over xs, mark points (list of x values), optionally draw tangent at show_tangent (x0, fp).
+    Each call creates its own figure (requirement).
+    """
+    fig, ax = plt.subplots(figsize=(7,4))
+    ys = [f(x) for x in xs]
+    ax.plot(xs, ys, label='f(x)')  # no explicit color
+    ax.axhline(0, linewidth=0.8)
+    # plot points and connect
+    px = [p[0] for p in points]
+    py = [p[1] for p in points]
+    ax.plot(px, py, marker='o', linestyle='--', label='itérations / candidats')
+    for i,(x,pv) in enumerate(points):
+        ax.annotate(f"{i}:{x:.3f}", (x,pv), textcoords="offset points", xytext=(5,5), fontsize=8)
+    if show_tangent is not None:
+        x0, fp = show_tangent
+        # compute tangent line values
+        y0 = f(x0)
+        # tangent: y = y0 + fp*(x-x0)
+        txs = np.linspace(xs[0], xs[-1], 200)
+        tys = y0 + fp*(txs - x0)
+        ax.plot(txs, tys, linestyle=':', label='tangente en x0')
+    ax.set_title(title)
+    ax.legend()
+    ax.grid(True)
+    plt.show()
+
+# ---------- 1) Tangent illustration ----------
+def example_tangent():
+    # f(x) = x^2 - 2
+    f = lambda x: x*x - 2
+    fp = lambda x: 2*x
+    x0 = 1.2
+    y0 = f(x0)
+    dfx = fp(x0)
+    # Newton step
+    dx = -y0/dfx
+    x1 = x0 + dx
+    # Plot range centered
+    xs = np.linspace(0.0, 2.2, 300)
+    points = [(x0, y0), (x1, f(x1))]
+    print("Tangente example: x0 =", x0, "x1 =", x1)
+    plot_function_with_points(f, xs, points, title="Tangente: principe de Newton (f(x)=x^2-2)", show_tangent=(x0, dfx))
+
+# ---------- 2) Divergence illustration ----------
+def example_divergence():
+    # choose f with Newton diverging for a chosen x0
+    # f(x) = x^3 - 2x + 2  (one can observe iterates that run away for some x0)
+    f = lambda x: x**3 - 2*x + 2
+    fp = lambda x: 3*x**2 - 2
+    # choose an initial x0 that produces divergence (or large jumps)
+    x0 = -1.5
+    xs = np.linspace(-3, 3, 400)
+    # compute Newton iterates without damping to illustrate divergence
+    iters = []
+    x = x0
+    iters.append((x, f(x)))
+    for k in range(6):
+        dfx = fp(x)
+        if abs(dfx) < 1e-12:
+            break
+        dx = -f(x)/dfx
+        x = x + dx
+        iters.append((x, f(x)))
+    print("Divergence example: sequence of x (no damping):", [round(t[0],4) for t in iters])
+    plot_function_with_points(f, xs, iters, title="Divergence (Newton sans damping)")
+
+# ---------- 3) Damping (backtracking) illustration ----------
+def example_damping():
+    # f(x) = x^2 - 2 (still simple), but we show candidate points for lambda=1,0.5,0.25,... and accepted one
+    f = lambda x: x*x - 2
+    fp = lambda x: 2*x
+    x = 4.0  # far initial guess; Newton step may be large
+    fx = f(x)
+    dfx = fp(x)
+    dx_try = -fx/dfx
+    candidates = []
+    lam = 1.0
+    # generate candidate x_new for lam sequence and compute f
+    for i in range(6):
+        x_cand = x + lam*dx_try
+        candidates.append((x_cand, f(x_cand), lam))
+        lam *= 0.5
+    # choose accepted lam by Armijo-like condition (abs(f_new) <= abs(f_old))
+    accepted = None
+    for x_cand, f_cand, lam in candidates:
+        if abs(f_cand) <= abs(fx):
+            accepted = (x_cand, f_cand, lam)
+            break
+    if accepted is None:
+        accepted = candidates[-1]
+    # prepare plotting points: show original x, all candidates, accepted marked
+    plot_xs = np.linspace(-1, 5, 400)
+    points = [(x, fx)] + [(c[0], c[1]) for c in candidates]
+    print("Damping example: original x=", x)
+    print("Candidates (x, lam):", [(round(c[0],4), c[2]) for c in candidates])
+    print("Accepted candidate (x, lam):", (round(accepted[0],6), accepted[2]))
+    # plot function and candidate points, no tangent here
+    fig, ax = plt.subplots(figsize=(7,4))
+    ys = [f(xx) for xx in plot_xs]
+    ax.plot(plot_xs, ys, label='f(x)')
+    ax.axhline(0, linewidth=0.8)
+    # plot candidates
+    cx = [c[0] for c in candidates]
+    cy = [c[1] for c in candidates]
+    ax.plot([x] + cx, [fx] + cy, marker='o', linestyle='--', label='candidats (λ sequence)')
+    # highlight accepted
+    ax.scatter([accepted[0]], [accepted[1]], s=60, edgecolors='black', label=f'accepté λ={accepted[2]}')
+    ax.set_title("Damping / Backtracking: candidats λ et élu")
+    ax.legend()
+    ax.grid(True)
+    plt.show()
+
+# Run examples and produce three separate figures
+example_tangent()
+example_divergence()
+example_damping()
+
+# Also run full robust solver on a simple case and print result
+def f_sqrt2(x): return x*x - 2
+def fp_sqrt2(x): return 2*x
+res = newton_robuste(f_sqrt2, fp_sqrt2, x0=1.0)
+print("newton_robuste result:", res['message'], "root ~", res['root'], "in", res['n_iter'], "iterations")
