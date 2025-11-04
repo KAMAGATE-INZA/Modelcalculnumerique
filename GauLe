@@ -1,0 +1,169 @@
+from typing import Callable, Tuple, List, Dict
+import numpy as np
+import math
+import matplotlib.pyplot as plt
+
+# -------------------------
+# Utilities: Gauss-Legendre
+# -------------------------
+def gauss_legendre_nodes_weights(n: int) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Retourne les nœuds y (dans [-1,1]) et poids alpha pour la formule de Gauss-Legendre à n points.
+    Utilise numpy.polynomial.legendre.leggauss (numériquement stable & optimisé).
+    """
+    y, alpha = np.polynomial.legendre.leggauss(n)
+    return y, alpha
+
+
+def gauss_legendre_integral(f: Callable[[np.ndarray], np.ndarray], a: float, b: float, n: int) -> float:
+    """
+    Intègre f sur [a,b] par la règle de Gauss-Legendre à n points.
+    - f doit accepter et retourner des arrays numpy pour vectorisation.
+    """
+    y, alpha = gauss_legendre_nodes_weights(n)
+    # Changement de variable: t = (b-a)/2 * y + (a+b)/2
+    t = (b - a) / 2.0 * y + (a + b) / 2.0
+    integrand_values = f(t)
+    integral = (b - a) / 2.0 * np.dot(alpha, integrand_values)
+    return float(integral)
+
+
+# -------------------------
+# Test function (slide)
+# -------------------------
+def test_function(t: np.ndarray) -> np.ndarray:
+    """
+    f(t) = 1 / sqrt(1 + cos(t))
+    Works vectorized on numpy arrays. Careful : domain where denominator > 0.
+    """
+    return 1.0 / np.sqrt(1.0 + np.cos(t))
+
+
+# -------------------------
+# Reference value
+# -------------------------
+def high_precision_reference(f: Callable[[np.ndarray], np.ndarray], a: float, b: float) -> float:
+    """
+    On calcule une référence en utilisant une règle de Gauss-Legendre à grand n (stable pour fonctions lisses).
+    Choix: n_ref = 500 (équilibre précision/temps). Si ça bloque, réduire à 200.
+    """
+    n_ref = 500
+    try:
+        ref = gauss_legendre_integral(f, a, b, n_ref)
+    except Exception:
+        # fallback raisonnable
+        n_ref = 200
+        ref = gauss_legendre_integral(f, a, b, n_ref)
+    return ref
+
+
+# -------------------------
+# Visualisations spécifiques
+# -------------------------
+def plot_nodes_on_function(f: Callable[[np.ndarray], np.ndarray], a: float, b: float, n: int):
+    """
+    Trace f sur [a,b], affiche les nœuds transformés et indique la taille relative des poids.
+    """
+    # fine grid for curve
+    xs = np.linspace(a, b, 800)
+    ys = f(xs)
+
+    y_nodes, alpha = gauss_legendre_nodes_weights(n)
+    t_nodes = (b - a) / 2.0 * y_nodes + (a + b) / 2.0
+    f_nodes = f(t_nodes)
+
+    plt.figure(figsize=(8, 4))
+    plt.plot(xs, ys, label="f(t)")
+    plt.axhline(0, linewidth=0.8)
+    # markers sized by weight magnitude for visual cue
+    sizes = 80.0 * (np.abs(alpha) / np.max(np.abs(alpha)))
+    plt.scatter(t_nodes, f_nodes, s=sizes, marker='o', label=f"nœuds transformés (n={n})")
+    for i, tn in enumerate(t_nodes):
+        plt.annotate(f"{i+1}:{tn:.3f}", (tn, f_nodes[i]), textcoords="offset points", xytext=(4,4), fontsize=8)
+    plt.title("Fonction et nœuds Gauss-Legendre transformés sur [a,b]")
+    plt.xlabel("t")
+    plt.ylabel("f(t)")
+    plt.legend()
+    plt.grid(True)
+    plt.show()
+
+
+def plot_convergence_vs_n(f: Callable[[np.ndarray], np.ndarray], a: float, b: float, n_max: int = 30):
+    """
+    Calcule les approximations pour n=1..n_max et trace l'erreur absolue en échelle logarithmique.
+    Affiche aussi un tableau sommaire (liste) des valeurs.
+    """
+    # référence haute précision
+    reference = high_precision_reference(f, a, b)
+
+    ns = list(range(1, n_max + 1))
+    approximations: List[float] = []
+    errors: List[float] = []
+
+    for n in ns:
+        val = gauss_legendre_integral(f, a, b, n)
+        approximations.append(val)
+        errors.append(abs(val - reference))
+
+    # Print a compact table for inspection
+    print("n    approx                   erreur_abs")
+    for n, approx, err in zip(ns, approximations, errors):
+        print(f"{n:2d}   {approx:21.15g}   {err:.3e}")
+
+    # Plot error vs n
+    plt.figure(figsize=(8, 4))
+    plt.semilogy(ns, errors, marker='o', linestyle='--', label='erreur absolue')
+    plt.title("Convergence de la règle de Gauss-Legendre (erreur absolue vs n)")
+    plt.xlabel("n (nombre de points)")
+    plt.ylabel("erreur absolue (échelle log)")
+    plt.grid(True)
+    plt.legend()
+    plt.show()
+
+    return {"ns": ns, "approximations": approximations, "errors": errors, "reference": reference}
+
+
+def plot_nodes_weights_on_reference_interval(a: float, b: float, n: int):
+    """
+    Trace la position des nœuds (transformés) sur l'intervalle [a,b] et affiche les poids en tant que barres verticales
+    (utile pour comprendre la distribution des poids).
+    """
+    y_nodes, alpha = gauss_legendre_nodes_weights(n)
+    t_nodes = (b - a) / 2.0 * y_nodes + (a + b) / 2.0
+
+    plt.figure(figsize=(8, 2.8))
+    plt.stem(t_nodes, alpha, basefmt=" ", use_line_collection=True)
+    plt.title(f"Nœuds transformés et poids (n={n})")
+    plt.xlabel("t")
+    plt.ylabel("poids α_i")
+    plt.grid(True)
+    plt.show()
+
+
+# -------------------------
+# Main: exécution claire & optimale
+# -------------------------
+if __name__ == "__main__":
+    # Définition de l'intervalle et de la fonction test
+    a, b = -1.0, 1.0  # on suit l'exemple des slides (intégrale sur [-1,1])
+    f = test_function   # vecteur-compatible
+
+    # 1) Calculer la référence haute précision
+    reference_value = high_precision_reference(f, a, b)
+    print(f"Référence (Gauss-Legendre haute n) ≈ {reference_value:.16f}")
+
+    # 2) Montrer les nœuds et leur taille relative pour un n pédagogique
+    n_example = 12
+    plot_nodes_on_function(f, a, b, n_example)
+
+    # 3) Montrer distribution des poids (stem) sur l'intervalle
+    plot_nodes_weights_on_reference_interval(a, b, n_example)
+
+    # 4) Tracer la convergence (erreur) pour n=1..n_max
+    convergence_info = plot_convergence_vs_n(f, a, b, n_max=25)
+
+    # 5) Exemple d'utilisation: approximation et affichage final
+    n_use = 12
+    approx_n_use = gauss_legendre_integral(f, a, b, n_use)
+    print(f"\nApproximation Gauss-Legendre (n={n_use}) = {approx_n_use:.16f}")
+    print(f"Erreur absolue = {abs(approx_n_use - reference_value):.3e}")
